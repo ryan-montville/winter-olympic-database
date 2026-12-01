@@ -2,15 +2,19 @@ import { initApp } from "./app.js";
 import { loadCsv, makeElement } from "./utils.js";
 
 const main = document.querySelector("main");
+const athletesSection = document.getElementById("athletes");
 
 await initApp();
 const athleteData = await loadCsv("https://raw.githubusercontent.com/ryan-montville/winter-olympic-database/refs/heads/main/datasets/athlete.csv");
 const participatesInData = await loadCsv("https://raw.githubusercontent.com/ryan-montville/winter-olympic-database/refs/heads/main/datasets/participates_in.csv");
+const competesInData = await loadCsv("https://raw.githubusercontent.com/ryan-montville/winter-olympic-database/refs/heads/main/datasets/competes_in.csv");
 const eventsData = await loadCsv("https://raw.githubusercontent.com/ryan-montville/winter-olympic-database/refs/heads/main/datasets/event.csv");
-
-//event_id,sport_id,event_name,gender_category,date,time,event_type,venue_id
+const teamData = await loadCsv("https://raw.githubusercontent.com/ryan-montville/winter-olympic-database/refs/heads/main/datasets/team.csv");
+//team_id,team_name,gender_category
+const teamMembersData = await loadCsv("https://raw.githubusercontent.com/ryan-montville/winter-olympic-database/refs/heads/main/datasets/team_member.csv");
 
 function getEventName(eventId) {
+    //event_id,sport_id,event_name,gender_category,date,time,event_type,venue_id
     const eventResult = eventsData.find(event => event["event_id"] === eventId);
     if (eventResult) {
         return eventResult["event_name"];
@@ -19,55 +23,113 @@ function getEventName(eventId) {
     }
 }
 
-participatesInData.forEach(row => {
-    //athlete_id,event_id,ranking
-    const athleteId = row["athlete_id"];
-    const eventId = row["event_id"]
-    const ranking = row["ranking"];
-    let athleteResult = athleteData.find(athlete => athlete["athlete_id"] === athleteId);
-    if (athleteResult) {
-        if (!athleteResult["hasMedals"]) athleteResult["hasMedals"] = false;
-        if (!athleteResult["events"]) {
-            athleteResult["events"] = [];
-        }
-        if (ranking) athleteResult["hasMedals"] = true;
-        athleteResult.events.push({eventId: eventId, ranking: ranking});
+function getMedalEmoji(ranking) {
+    if (ranking === 1) {
+        return "🥇";
+    } else if (ranking === 2) {
+        return "🥈";
+    } else if (ranking === 3) {
+        return "🥉";
+    } else {
+        return "";
     }
+}
+
+function getSport(sportId) {
+    switch(sportId) {
+        case 1:
+            return "Alpine Skiing";
+        case 2:
+            return "Biathlon";
+        case 3:
+            return "Bobsleigh";
+        case 4:
+            return "Cross-Country Skiing";
+        case 5:
+            return "Curling";
+        case 6:
+            return "Figure Skating";
+        case 7:
+            return "Freestyle Skiing";
+        case 8:
+            return "Ice Hockey";
+        case 9:
+            return "Luge";
+        case 10:
+            return "Nordic Combined";
+        case 11:
+            return "Short Track Speed Skating";
+        case 12:
+            return "Skeleton";
+        case 13:
+            return "Ski Jumping";
+        case 14:
+            return "Ski Mountaineering";
+        case 15:
+            return "Snowboard";
+        case 16:
+            return "Speed Skating";
+    }
+}
+
+function createEventsUl(resultsArray) {
+    return resultsArray.reduce((acc, currentEvent) => {
+        const eventDetails = events.get(currentEvent["eventId"]);
+        if (eventDetails["eventName"] !== "To be defined") {
+            acc.append(makeElement("li", null, null, `${eventDetails["date"]} ${eventDetails["eventName"]} ${getMedalEmoji(currentEvent["ranking"])}`));
+        }
+        return acc;
+    }, document.createElement("ul"));
+}
+
+const events = new Map();
+eventsData.forEach(event => {
+    events.set(event["event_id"], {sportName: getSport(event["sport_id"]), eventName: event["event_name"], genderCategory: event["gender_category"], date: event["date"], time: event["time"], eventType: event["event_type"]});
 });
 
-const medalists = athleteData.filter(athlete => athlete["hasMedals"]);
-console.log(`total athletes: ${athleteData.length} | medalists: ${medalists.length}`);
+const athletes = new Map();
+athleteData.forEach(athlete => {
+    const resultsData = participatesInData.filter(row => row["athlete_id"] === athlete["athlete_id"]);
+    const results = resultsData.reduce((acc, currentEvent) => {
+        acc.push({eventId: currentEvent["event_id"], ranking: currentEvent["ranking"]});
+        return acc;
+    }, []);
+    athletes.set(athlete["athlete_id"], {Name: athlete["athlete_name"], gender: athlete["gender"], DOB: athlete["date_of_birth"], countryCode: athlete["country_code"], indResults: results});
+});
 
-const athleteList = athleteData.reduce((acc, currentAthlete) => {
-    //{ athlete_id: 1, athlete_name: "AABREKK Ingrid Bergene", gender: "F", date_of_birth: "10/14/2002", country_code: "NOR" }
-    const flagImg = document.createElement("img");
-    flagImg.src = `https://flagsapi.com/${currentAthlete["country_code"]}/flat/64.png`;
-    const athleteArticle = makeElement("article", currentAthlete["athlete_id"].toString(), null, null);
-    const athleteH3 = makeElement("h3", null, null, currentAthlete["athlete_name"]);
-    const athleteInfo = makeElement("section", null, null, null);
-    const athleteStats = makeElement("p", null, null, `gender: ${currentAthlete["gender"]} | DOB: ${currentAthlete["date_of_birth"]}`);
-    athleteInfo.append(athleteH3, athleteStats);
-    if (currentAthlete["events"]) {
-        const events = currentAthlete["events"].reduce((ecc, currentEvent) => {
-            if (currentEvent["ranking"] === 1) {
-                ecc.push(`🥇 ${getEventName(currentEvent["eventId"])}`);
-            } else if (currentEvent["ranking"] === 2) {
-                ecc.push(`🥈 ${getEventName(currentEvent["eventId"])}`);
-            } else if (currentEvent["ranking"] === 3) {
-                ecc.push(`🥉 ${getEventName(currentEvent["eventId"])}`);
-            } else {
-                let eventName = getEventName(currentEvent["eventId"]);
-                if (eventName !== "To be defined") {
-                    ecc.push(eventName);
-                }
-            }
-            return ecc;
-        }, []);
-        athleteInfo.append(makeElement("p", null, null, events.join(" | ")));
-    }
-    athleteArticle.append(flagImg, athleteInfo);
-    acc.append(athleteArticle);
-    return acc;
-}, makeElement("div", "athletes", null, null));
+const teams = new Map();
+teamData.forEach(team => {
+    const resultsData = competesInData.filter(row => row["team_id"] === team["team_id"]);
+    const results = resultsData.reduce((acc, currentEvent) => {
+        acc.push({eventId: currentEvent["event_id"], ranking: currentEvent["ranking"]});
+        return acc;
+    }, []);
+    const teamMembers = teamMembersData.filter(member => member["team_id"] === team["team_id"]);
+    let members = [];
+    teamMembers.forEach(member => {
+        const athlete = athletes.get(member["athlete_id"]);
+        members.push({athleteId: member["athlete_id"], athleteName: athlete["Name"]});
+        athlete["teamResults"] = results;
+    });
+    teams.set(team["team_id"], {teamName: team["team_name"], genderCategory: team["gender_category"], teamMembers: members, results: results});
+    //team_id,team_name,gender_category
+});
 
-main.append(athleteList);
+function displayAthletes() {
+    athletes.forEach(athlete => {
+        const flagImg = document.createElement("img");
+        flagImg.src = `https://flagsapi.com/${athlete["countryCode"]}/flat/64.png`;
+        const athleteArticle = makeElement("article", null, null, null);
+        const athleteH3 = makeElement("h3", null, null, athlete["Name"]);
+        const athleteInfo = makeElement("section", null, null, null);
+        const athleteStats = makeElement("p", null, null, `gender: ${athlete["gender"]} | DOB: ${athlete["DOB"]}`);
+        const tempEventsP = makeElement("p", null, null, JSON.stringify(athlete["indResults"]));
+        athleteInfo.append(athleteH3, athleteStats, createEventsUl(athlete["indResults"]));
+        if (athlete["teamResults"]) athleteInfo.appendChild(createEventsUl(athlete["teamResults"]));
+        //, createEventsUl(athlete["indResults"])
+        athleteArticle.append(flagImg, athleteInfo);
+        athletesSection.appendChild(athleteArticle);
+    });
+}
+
+displayAthletes();
