@@ -2,7 +2,9 @@ import { initApp } from "./app.js";
 import { loadCsv, makeElement } from "./utils.js";
 
 const main = document.querySelector("main");
+const tabsBar = document.getElementById("tabs");
 const athletesSection = document.getElementById("athletes");
+const teamsSection = document.getElementById("teams");
 
 await initApp();
 const athleteData = await loadCsv("https://raw.githubusercontent.com/ryan-montville/winter-olympic-database/refs/heads/main/datasets/athlete.csv");
@@ -108,7 +110,7 @@ teamData.forEach(team => {
     let members = [];
     teamMembers.forEach(member => {
         const athlete = athletes.get(member["athlete_id"]);
-        members.push({athleteId: member["athlete_id"], athleteName: athlete["Name"]});
+        members.push(member["athlete_id"]);
         athlete["teamResults"] = results;
     });
     teams.set(team["team_id"], {teamName: team["team_name"], genderCategory: team["gender_category"], teamMembers: members, results: results});
@@ -132,4 +134,56 @@ function displayAthletes() {
     });
 }
 
+function displayTeams() {
+    teams.forEach(team => {
+        let countryCode = "";
+        let sport = "";
+        const teamArticle = document.createElement("article");
+        const teamInfo = document.createElement("div");
+        
+        
+        const members = team["teamMembers"].reduce((acc, athleteId) => {
+            const athleteInfo = athletes.get(athleteId);
+            if (countryCode === "") {
+                countryCode = athleteInfo["countryCode"];
+            }
+            acc.appendChild(makeElement("li", null, null, athleteInfo["Name"]));
+            return acc;
+        }, document.createElement("ul"));
+        const flagImg = document.createElement("img");
+        flagImg.src = `https://flagsapi.com/${countryCode}/flat/64.png`;
+        const teamEvents = team["results"].reduce((acc, currentResult) => {
+            const event = events.get(currentResult["eventId"]);
+            if (sport === "") {
+                sport = event["sportName"];
+                acc.append(makeElement("li", null, null, `${event["date"]} ${event["eventName"]} ${getMedalEmoji(currentResult["ranking"])}`));
+                return acc;
+            }
+
+        }, document.createElement("ul"));
+
+        const teamTitle = makeElement("h2", null, null, `${team["teamName"]} | ${sport} - ${team["genderCategory"]}`);
+        teamInfo.append(teamTitle, members, document.createElement("hr"), teamEvents);
+        teamArticle.append(flagImg, teamInfo);
+        teamsSection.appendChild(teamArticle);
+    });
+}
+
 displayAthletes();
+displayTeams();
+
+const athleteTab = makeElement("button", null, "active", "Athletes");
+athleteTab.addEventListener("click", () => {
+    athletesSection.classList.remove("hide");
+    athleteTab.classList.add("active");
+    teamsTab.classList.remove("active");
+    teamsSection.classList.add("hide");
+});
+const teamsTab = makeElement("button", null, null, "Teams");
+teamsTab.addEventListener("click", () => {
+    athletesSection.classList.add("hide");
+    athleteTab.classList.remove("active");
+    teamsTab.classList.add("active");
+    teamsSection.classList.remove("hide");
+});
+tabsBar.append(athleteTab, teamsTab);
